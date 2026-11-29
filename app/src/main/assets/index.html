@@ -290,6 +290,7 @@ async function errorDe(r) {
     : r.status === 403 ? 'Google no me dejó usar esa llave. Revisa que la copiaste completa en Ajustes.'
     : r.status === 429 ? 'Llegamos al límite gratis de Gemini por ahora, jefe. Probemos en un ratito.'
     : r.status >= 500 ? 'Gemini está con problemas en este momento. Probemos de nuevo en un rato.'
+    : /image|inline|mime/i.test(msg) ? 'Gemini no pudo leer esa imagen, jefe. Prueba con una captura de pantalla.'
     : 'Algo falló con Gemini: ' + (msg || r.status);
   return e;
 }
@@ -417,7 +418,7 @@ async function vozNatural(t, id) {
     for (const m of modelos.tts) {
       try {
         const r = await fetch(`${API}/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave },
-          body: JSON.stringify({ contents: [{ parts: [{ text: 'Lee con voz de mujer joven, cálida, alegre y cercana, con acento chileno suave, a ritmo natural: ' + txt }] }],
+          body: JSON.stringify({ contents: [{ parts: [{ text: txt }] }],
             generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } } } } }) });
         if (!r.ok) continue;
         const d = await r.json(); const p = d.candidates && d.candidates[0].content.parts.find((x) => x.inlineData);
@@ -471,10 +472,24 @@ $('#send').onclick = () => preguntar(q.value);
 $('#btnFoto').onclick = () => $('#archivo').click();
 $('#archivo').onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-  const img = await createImageBitmap(f).catch(() => null); if (!img) return;
-  const esc2 = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-  c.width = Math.round(img.width * esc2); c.height = Math.round(img.height * esc2); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.85); foto = { mime: 'image/jpeg', data: url.split(',')[1], url };
+  let img = null;
+  try { img = await createImageBitmap(f); } catch {}
+  if (!img) img = await new Promise((ok) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = u; });
+  const w = img && (img.naturalWidth || img.width), h = img && (img.naturalHeight || img.height);
+  let url = null;
+  if (img && w && h) {
+    try { const esc2 = Math.min(1, 1280 / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * esc2)); c.height = Math.max(1, Math.round(h * esc2));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      url = c.toDataURL('image/jpeg', 0.82); } catch {}
+  }
+  if (!url || url.length < 100) {
+    // Sin poder redibujarla: se manda tal cual si es un formato que Gemini entiende
+    if (/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) && f.size < 15e6) url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(f); });
+  }
+  if (!url) { reply.textContent = 'No pude abrir esa imagen, jefe. Prueba con una captura de pantalla o una foto JPG.'; setState('error'); return; }
+  const mime = url.slice(5, url.indexOf(';')) || 'image/jpeg';
+  foto = { mime, data: url.split(',')[1], url };
   $('#fotoImg').src = url; $('#foto').hidden = false; q.focus();
 };
 function quitarFoto() { foto = null; $('#foto').hidden = true; $('#fotoImg').removeAttribute('src'); }
