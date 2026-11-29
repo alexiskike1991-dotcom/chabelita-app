@@ -260,6 +260,7 @@ ${notas ? notas.split('\n').filter(Boolean).map((l) => '- ' + l.replace(/^-\s*/,
 
 Memoria: si tu jefe te cuenta algo que valga la pena recordar para siempre (su nombre, clientes, precios, gustos, datos de su negocio), al final de tu respuesta agrega una línea aparte exactamente así: [[recordar: el dato en pocas palabras]]. Nunca guardes contraseñas, claves ni números de tarjeta.
 
+Lo que todavía no puedes hacer: no tienes acceso a sus correos, WhatsApp, redes sociales, calendario ni archivos. Si te pide revisarlos, dile en una frase que aún no estás conectada a eso y que puede pegarte el texto o mandarte una captura con la cámara 📷 para que lo revises.
 Reglas: no puedes enviar correos ni mensajes tú misma; si te lo pide, le dejas el texto listo para que lo copie y lo envíe él.
 Fecha y hora ahora en Punta Arenas: ${ahora}.`;
 }
@@ -364,7 +365,14 @@ async function preguntar(texto) {
     fuera: for (const m of lista) {
       for (const [busqueda, rapido] of intentos) {
         if (rapido && noPiensa[m]) continue;
-        try { dicho = 0; res = await llamar(m, contents, busqueda, pintar, rapido); if (res.texto.trim()) { if (modelos.chat[0] !== m) { modelos.chat = [m, ...modelos.chat.filter((x) => x !== m)]; store.set('modelos', JSON.stringify(modelos)); } break fuera; } }
+        try {
+          res = null;
+          for (let red = 0; ; red++) {
+            try { dicho = 0; res = await llamar(m, contents, busqueda, pintar, rapido); break; }
+            catch (e) { if (!e.status && red < 2 && dicho === 0) { await new Promise((ok) => setTimeout(ok, 900 * (red + 1))); continue; } throw e; }
+          }
+          if (res.texto.trim()) { if (modelos.chat[0] !== m) { modelos.chat = [m, ...modelos.chat.filter((x) => x !== m)]; store.set('modelos', JSON.stringify(modelos)); } break fuera; }
+        }
         catch (e) { ultimoError = e;
           if (e.status === 400 && /api.?key/i.test(e.message)) break fuera;
           if (rapido && e.status === 400) { noPiensa[m] = 1; store.set('nopiensa', JSON.stringify(noPiensa)); continue; }
@@ -384,7 +392,8 @@ async function preguntar(texto) {
     busy = false; $('#send').disabled = false;
     if (enVivo) { decirListo(limpioTxt, true); await colaTermina(); } else await hablar(limpioTxt);
   } catch (e) {
-    reply.textContent = e.amable || (navigator.onLine === false ? 'Estoy sin internet, jefe. Revisa el wifi o los datos.' : 'No pude responder: ' + e.message);
+    reply.textContent = e.amable || (navigator.onLine === false ? 'Estoy sin internet, jefe. Revisa el wifi o los datos.'
+      : /fetch|network|load failed/i.test(e.message) ? 'Se cortó la conexión con Gemini, jefe. Tócame y pregúntame de nuevo.' : 'No pude responder: ' + e.message);
     setState('error');
   } finally { busy = false; $('#send').disabled = false; setTimeout(() => { if (!busy && state !== 'hablando' && state !== 'escuchando') { reposo(); iniciarOido(); } }, 1800); }
 }
