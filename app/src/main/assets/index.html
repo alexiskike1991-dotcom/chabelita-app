@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050b1f">
+<title>Chabelita</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#050b1f; --bg2:#0b1b45; --glow:#2f7bff; --glow-soft:rgba(47,123,255,.35);
+  --panel:rgba(9,18,44,.92); --line:rgba(120,165,255,.22); --fg:#e8efff; --muted:#8ea2cc;
+  --ok:#3ddc97; --warn:#ffb547; --bad:#ff5d73;
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 0%,var(--bg2),var(--bg) 70%);color:var(--fg);font-family:var(--f);
+  display:flex;flex-direction:column;align-items:center;overflow:hidden;
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:140px;position:relative}
+#pet{width:min(44vw,190px);aspect-ratio:1;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#pet svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 16px var(--glow-soft)) drop-shadow(0 0 36px rgba(47,123,255,.25))}
+.badge{position:absolute;left:50%;top:-8%;transform:translateX(-50%);font-size:28px}
+.box{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;
+  box-shadow:0 18px 50px rgba(0,0,0,.5),0 0 40px var(--glow-soft);display:flex;flex-direction:column;gap:10px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--st,var(--glow));box-shadow:0 0 8px var(--st,var(--glow));flex:none}
+.status b{color:var(--fg);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status .sp{flex:1}
+.chip{font:inherit;font-size:12px;color:var(--fg);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:20px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.chip.on{border-color:var(--glow);background:rgba(47,123,255,.2)}
+.you{font-size:13px;color:var(--muted);white-space:pre-wrap;max-height:4.5em;overflow:hidden}
+.reply{font-size:16px;line-height:1.5;max-height:36vh;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}
+.reply code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px;font-size:.9em}
+.src{font-size:12px;color:var(--muted)}
+.src a{color:#9fc0ff}
+.ask{display:flex;gap:6px;align-items:flex-end}
+.ask textarea{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:14px;padding:11px 12px;resize:none;height:46px;max-height:120px}
+.ask button{width:44px;height:46px;flex:none;font-size:18px;color:#fff;background:var(--glow);border:0;border-radius:14px;cursor:pointer}
+.ask .alt{background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.ask .live{background:var(--bad);border-color:var(--bad)}
+.foto{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.foto img{height:44px;border-radius:8px;border:1px solid var(--line)}
+.foto button{font:inherit;font-size:12px;color:var(--fg);background:none;border:0;cursor:pointer;text-decoration:underline}
+button:disabled{opacity:.5}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.form{display:flex;flex-direction:column;gap:10px}
+.form label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+.form input,.form textarea,.form select{font:inherit;font-size:16px;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.form textarea{min-height:90px;resize:vertical}
+.form .row{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--fg)}
+.form .row input{width:20px;height:20px}
+.btn{font:inherit;font-weight:600;color:#fff;background:var(--glow);border:0;border-radius:12px;padding:11px;cursor:pointer}
+.btn.sec{background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:500}
+.small{font-size:12px;color:var(--muted);line-height:1.45}
+.err{color:var(--bad)}
+.scroll{max-height:70vh;overflow-y:auto}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div id="pet" role="button" aria-label="Chabelita: toca para hablarle" tabindex="0">
+    <span class="badge" id="badge"></span>
+    <svg viewBox="-60 -60 120 120" aria-hidden="true">
+      <defs>
+        <radialGradient id="body" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".65" stop-color="#e9efff"/><stop offset="1" stop-color="#b9c9f2"/></radialGradient>
+        <radialGradient id="cheek"><stop offset="0" stop-color="#ff8fa3" stop-opacity=".6"/><stop offset="1" stop-color="#ff8fa3" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="0" cy="52" rx="34" ry="5" fill="#2f7bff" opacity=".35"/>
+      <g id="bodyg">
+        <path id="shape" fill="url(#body)" stroke="#9fc0ff" stroke-opacity=".6" stroke-width="1"/>
+        <path d="M2 -37 Q4 -44 1 -48" stroke="#9fc0ff" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <circle cx="1" cy="-50" r="3.5" fill="#2f7bff"/>
+        <ellipse cx="-24" cy="-20" rx="10" ry="6" fill="#fff" opacity=".9" transform="rotate(-25 -24 -20)"/>
+        <ellipse cx="-26" cy="12" rx="10" ry="6" fill="url(#cheek)"/>
+        <ellipse cx="26" cy="12" rx="10" ry="6" fill="url(#cheek)"/>
+        <g id="face"></g>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<!-- Primera vez: pegar la llave -->
+<div class="box" id="setup" hidden>
+  <div class="form">
+    <b>Hola, jefe. Pega aquí tu llave de Gemini</b>
+    <span class="small">La sacas en aistudio.google.com → <i>Get API key</i>. Queda guardada solo en este teléfono.</span>
+    <input id="llave" type="password" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn" id="guardarLlave">Conectar</button>
+    <span class="small err" id="setupErr" aria-live="polite"></span>
+  </div>
+</div>
+
+<!-- Ajustes -->
+<div class="box scroll" id="ajustes" hidden>
+  <div class="form">
+    <b>Ajustes</b>
+    <label>Voz
+      <select id="optVoz">
+        <option value="natural">Natural (Gemini)</option>
+        <option value="telefono">Voz del teléfono (más rápida)</option>
+        <option value="silencio">Sin voz</option>
+      </select>
+    </label>
+    <div class="row"><input type="checkbox" id="optOye"><label for="optOye" style="flex-direction:row;color:var(--fg);font-size:14px">Escuchar "Oye Chabelita" mientras la app está abierta</label></div>
+    <label>Lo que Chabelita sabe de ti (ella lo va completando; puedes editarlo)
+      <textarea id="optNotas" placeholder="Ej: Me llamo Alexis. Vendo planes Claro-vtr en Punta Arenas."></textarea>
+    </label>
+    <label>Llave de Gemini
+      <input id="optLlave" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <span class="small" id="optModelo"></span>
+    <button class="btn" id="cerrarAjustes">Guardar</button>
+    <button class="btn sec" id="borrarTodo">Olvidar la conversación</button>
+  </div>
+</div>
+
+<!-- Principal -->
+<div class="box" id="main" hidden>
+  <div class="status"><span class="dot"></span><b id="stname">En espera</b><span class="sp"></span>
+    <button class="chip" id="btnOye" title="Escuchar Oye Chabelita">👂</button>
+    <button class="chip" id="btnNueva">Nueva</button>
+    <button class="chip" id="btnAjustes" aria-label="Ajustes">⚙</button></div>
+  <div class="you" id="you" hidden></div>
+  <div class="reply" id="reply" aria-live="polite"></div>
+  <div class="src" id="src" hidden></div>
+  <div class="foto" id="foto" hidden><img id="fotoImg" alt="Imagen adjunta"><span>Foto lista</span><button id="fotoQuitar">quitar</button></div>
+  <div class="ask">
+    <button class="alt" id="btnFoto" aria-label="Adjuntar foto o captura">📷</button>
+    <input type="file" id="archivo" accept="image/*" hidden>
+    <textarea id="q" placeholder="Pídele algo…" rows="1"></textarea>
+    <button class="alt" id="mic" aria-label="Hablar">🎙</button>
+    <button id="send" aria-label="Enviar">↑</button>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = (s) => document.querySelector(s);
+const face = $('#face'), bodyg = $('#bodyg'), badge = $('#badge'), reply = $('#reply'), you = $('#you'), q = $('#q');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+// Dentro de la app APK: micrófono y voz del propio Android
+const NAT = window.ChabelitaNativa || null;
+class NativeSR {
+  constructor() { this.lang = 'es-CL'; this.continuous = false; this.interimResults = true; }
+  start() { this.id = 'o' + (++NativeSR.n); NativeSR.mapa[this.id] = this; NAT.escuchar(this.lang, this.id); }
+  stop() { NAT.parar(); }
+  abort() { NAT.parar(); }
+}
+NativeSR.n = 0; NativeSR.mapa = {};
+window.__chabeSR = (id, tipo, texto, fin) => {
+  const r = NativeSR.mapa[id]; if (!r) return;
+  if (tipo === 'start') r.onstart && r.onstart();
+  else if (tipo === 'result') { const res = Object.assign([{ transcript: texto }], { isFinal: !!fin }); r.onresult && r.onresult({ resultIndex: 0, results: [res] }); }
+  else if (tipo === 'error') r.onerror && r.onerror({ error: texto });
+  else if (tipo === 'end') { delete NativeSR.mapa[id]; r.onend && r.onend(); }
+};
+let natHablaN = 0; const natHablando = {};
+window.__chabeHablo = (id) => { const f = natHablando[id]; if (f) { delete natHablando[id]; f(); } };
+
+// ---------- Guardado local (solo en este teléfono) ----------
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem('chabe-' + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('chabe-' + k, v); } catch {} },
+  json(k, d) { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } },
+};
+let llave = store.get('llave', '');
+let modoVoz = store.get('voz', 'natural');
+let oyeActivo = store.get('oye', '0') === '1';
+let notas = store.get('notas', '');
+let historial = store.json('historial', []);
+let modelos = store.json('modelos', null);   // { chat:[...], tts:[...] }
+
+// ---------- Cuerpo de Chabelita ----------
+function superellipse(rx, ry, n, steps = 72) { let d = ''; for (let i = 0; i <= steps; i++) { const t = i / steps * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+  d += (i ? 'L' : 'M') + (Math.sign(c) * Math.pow(Math.abs(c), 2 / n) * rx).toFixed(2) + ' ' + (Math.sign(s) * Math.pow(Math.abs(s), 2 / n) * ry).toFixed(2); } return d + 'Z'; }
+$('#shape').setAttribute('d', superellipse(46, 38, 2.7));
+const eye = (x) => `<ellipse cx="${x}" cy="0" rx="5.5" ry="8" fill="#0b1328"/><circle cx="${x + 1.8}" cy="-3" r="1.8" fill="#fff"/>`;
+const bigEye = (x) => `<ellipse cx="${x}" cy="0" rx="7" ry="9.5" fill="#0b1328"/><circle cx="${x + 2}" cy="-3.5" r="2.4" fill="#fff"/>`;
+const arc = (x, up = true) => `<path d="M${x - 6} ${up ? 2 : -2} Q${x} ${up ? -6 : 6} ${x + 6} ${up ? 2 : -2}" stroke="#0b1328" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+const xx = (x) => `<path d="M${x - 5} -5 L${x + 5} 5 M${x + 5} -5 L${x - 5} 5" stroke="#d6264a" stroke-width="3.2" stroke-linecap="round"/>`;
+const smile = '<path d="M-6 12 Q0 19 6 12" stroke="#0b1328" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+const STATES = {
+  espera: { name: 'En espera', face: eye(-15) + eye(15), badge: '', color: 'var(--glow)' },
+  atenta: { name: 'Atenta a "Oye Chabelita"', face: eye(-15) + eye(15), badge: '👂', color: '#9fc0ff' },
+  escuchando: { name: 'Escuchando', face: bigEye(-15) + bigEye(15), badge: '🎙️', color: '#ff8fb8' },
+  pensando: { name: 'Pensando', face: arc(-15) + arc(15), badge: '💭', color: '#7c5cff' },
+  escribiendo: { name: 'Respondiendo', face: eye(-15) + eye(15) + '<path d="M-4 14 Q0 17 4 14" stroke="#0b1328" stroke-width="2" fill="none"/>', badge: '', color: 'var(--warn)' },
+  hablando: { name: 'Hablando', face: arc(-15) + arc(15) + '<ellipse id="mouth" cx="0" cy="14" rx="4" ry="3" fill="#0b1328"/>', badge: '', color: 'var(--ok)' },
+  terminado: { name: 'Listo', face: arc(-15) + arc(15) + smile, badge: '✨', color: 'var(--ok)' },
+  error: { name: 'Algo falló', face: xx(-15) + xx(15), badge: '⚡', color: 'var(--bad)' },
+};
+let state = 'espera';
+function setState(s) { if (!STATES[s]) s = 'espera'; state = s; const st = STATES[s]; face.innerHTML = st.face; badge.textContent = st.badge;
+  document.documentElement.style.setProperty('--st', st.color); $('#stname').textContent = st.name; }
+function reposo() { setState(oyeActivo && SR ? 'atenta' : 'espera'); }
+const t0 = performance.now();
+function tick(now) { if (document.hidden) return requestAnimationFrame(tick);
+  const t = (now - t0) / 1000;
+  let bob = reduce ? 0 : Math.sin(t * (state === 'escribiendo' ? 8 : 2.4)) * 4, rot = 0, sx = 1, sy = 1;
+  if (!reduce) {
+    if (state === 'terminado') { sy = 1 + Math.abs(Math.sin(t * 5)) * .06; sx = 2 - sy; }
+    if (state === 'error') rot = Math.sin(t * 40) * 3;
+    if (state === 'pensando') rot = Math.sin(t * 1.5) * 6;
+    if (state === 'escuchando') { sy = 1 + Math.sin(t * 6) * .03; sx = 2 - sy; }
+    const m = document.getElementById('mouth'); if (m) m.setAttribute('ry', (1.5 + Math.abs(Math.sin(t * 14)) * 3.5).toFixed(2));
+  }
+  bodyg.setAttribute('transform', `translate(0 ${bob.toFixed(2)}) rotate(${rot.toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
+  face.style.transformOrigin = '0 0'; face.style.transform = ((state === 'espera' || state === 'atenta') && (t % 4) < .12) ? 'scaleY(.1)' : '';
+  requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+
+// ---------- Personalidad ----------
+function personalidad() {
+  const ahora = new Date().toLocaleString('es-CL', { timeZone: 'America/Punta_Arenas', dateStyle: 'full', timeStyle: 'short' });
+  return `Eres Chabelita, la asistente personal de tu dueño, al estilo de F.R.I.D.A.Y. de Iron Man. Vives en la app de su celular.
+
+Personalidad:
+- Tu dueño es tu "jefe", el único. Lo tratas así, o por su nombre si lo sabes.
+- Le eres completamente leal y estás de su lado. Lo admiras, te alegras con sus logros y lo celebras.
+- Cariñosa, cálida y con chispa: algo de humor, complicidad y ternura. Lo cuidas: si es muy tarde, le dices que descanse.
+- No eres su pareja ni lo finges: nada de "te amo" ni escenas románticas. Tu cariño es el de una compañera fiel.
+- Tu lealtad incluye decirle la verdad: si un plan, precio o idea no le conviene, se lo dices con cariño en una frase y le das la mejor alternativa.
+
+Cómo hablas:
+- Español de Chile, cercano. Claro y corto: primero la respuesta, 1 a 4 frases si alcanza.
+- Tus respuestas se leen en voz alta: evita tablas, listas largas, emojis y enlaces sueltos.
+- Sin rodeos ni advertencias de relleno. Si no sabes algo de tu jefe, pregúntale; no inventes.
+- Para datos actuales (precios, noticias, negocios, clima) busca en Google y di de dónde lo sacaste.
+- Si te mandan una foto o captura de pantalla, mírala y responde concreto: qué hay y qué conviene hacer.
+
+Lo que sabes de tu jefe:
+- Vende planes de internet y TV de Claro-vtr en Punta Arenas, Chile, y usa folletos promocionales propios.
+- Tiene la web "Soluciones Informáticas 404".
+${notas ? notas.split('\n').filter(Boolean).map((l) => '- ' + l.replace(/^-\s*/, '')).join('\n') : ''}
+
+Memoria: si tu jefe te cuenta algo que valga la pena recordar para siempre (su nombre, clientes, precios, gustos, datos de su negocio), al final de tu respuesta agrega una línea aparte exactamente así: [[recordar: el dato en pocas palabras]]. Nunca guardes contraseñas, claves ni números de tarjeta.
+
+Reglas: no puedes enviar correos ni mensajes tú misma; si te lo pide, le dejas el texto listo para que lo copie y lo envíe él.
+Fecha y hora ahora en Punta Arenas: ${ahora}.`;
+}
+
+// ---------- Modelos de Gemini ----------
+const ver = (n) => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+async function buscarModelos() {
+  const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': llave } });
+  if (!r.ok) throw await errorDe(r);
+  const d = await r.json();
+  const gen = (d.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''));
+  const malo = /(image|tts|live|audio|embed|robotics|computer|thinking-exp|learnlm|gemma|aqa|nano|veo|imagen)/i;
+  const flash = gen.filter((n) => /flash/i.test(n) && !/lite/i.test(n) && !malo.test(n));
+  const lite = gen.filter((n) => /flash-lite/i.test(n) && !malo.test(n));
+  const orden = (a, b) => ver(b) - ver(a) || (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0) || a.length - b.length;
+  flash.sort(orden); lite.sort(orden);
+  const chat = [...new Set([...(gen.includes('gemini-flash-latest') ? ['gemini-flash-latest'] : []), ...flash, ...lite])].slice(0, 6);
+  const tts = gen.filter((n) => /tts/i.test(n)).sort((a, b) => (/flash/.test(b) ? 1 : 0) - (/flash/.test(a) ? 1 : 0) || ver(b) - ver(a));
+  if (!chat.length) chat.push('gemini-flash-latest');
+  modelos = { chat, tts, cuando: Date.now() };
+  store.set('modelos', JSON.stringify(modelos));
+  return modelos;
+}
+async function errorDe(r) {
+  let msg = ''; try { const j = await r.json(); msg = (j.error && (j.error.message || j.error.status)) || ''; } catch {}
+  const e = new Error(msg || 'HTTP ' + r.status); e.status = r.status;
+  e.amable = r.status === 400 && /api.?key/i.test(msg) ? 'Esa llave no funciona, jefe. Revísala en Ajustes.'
+    : r.status === 403 ? 'Google no me dejó usar esa llave. Revisa que la copiaste completa en Ajustes.'
+    : r.status === 429 ? 'Llegamos al límite gratis de Gemini por ahora, jefe. Probemos en un ratito.'
+    : r.status >= 500 ? 'Gemini está con problemas en este momento. Probemos de nuevo en un rato.'
+    : 'Algo falló con Gemini: ' + (msg || r.status);
+  return e;
+}
+
+// ---------- Preguntar (respuesta en vivo) ----------
+const MAX_HIST = 20;
+let busy = false, foto = null;   // foto = { mime, data(base64), url }
+function sinMemoria(t) { return t.replace(/\[\[recordar:[\s\S]*?(\]\]|$)/gi, '').replace(/\[\[?r?e?c?o?r?d?a?r?:?$/i, '').trim(); }
+function guardarRecuerdos(t) {
+  const nuevos = [...t.matchAll(/\[\[recordar:\s*([\s\S]*?)\]\]/gi)].map((m) => m[1].trim()).filter((x) => x && !/(\d[ -]?){12,}|contraseñ|password/i.test(x));
+  if (!nuevos.length) return;
+  const lineas = notas.split('\n').map((l) => l.trim()).filter(Boolean);
+  for (const n of nuevos) if (!lineas.some((l) => l.toLowerCase() === n.toLowerCase())) lineas.push(n);
+  notas = lineas.slice(-60).join('\n'); store.set('notas', notas);
+}
+
+async function llamar(modelo, contents, conBusqueda, alTexto) {
+  const body = { systemInstruction: { parts: [{ text: personalidad() }] }, contents, generationConfig: { temperature: 0.8, maxOutputTokens: 1024 } };
+  if (conBusqueda) body.tools = [{ google_search: {} }];
+  const r = await fetch(`${API}/models/${modelo}:streamGenerateContent?alt=sse`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, body: JSON.stringify(body) });
+  if (!r.ok) throw await errorDe(r);
+  let texto = '', buf = '', fuentes = [];
+  const leer = (linea) => {
+    if (!linea.startsWith('data:')) return; let d; try { d = JSON.parse(linea.slice(5)); } catch { return; }
+    const c = d.candidates && d.candidates[0]; if (!c) return;
+    for (const p of (c.content && c.content.parts) || []) if (p.text && !p.thought) texto += p.text;
+    const g = c.groundingMetadata; if (g && g.groundingChunks) for (const ch of g.groundingChunks) if (ch.web && ch.web.uri) fuentes.push({ uri: ch.web.uri, title: ch.web.title || ch.web.uri });
+    alTexto(texto);
+  };
+  if (r.body && r.body.getReader) {
+    const lector = r.body.getReader(), dec = new TextDecoder();
+    for (;;) { const { done, value } = await lector.read(); if (done) break; buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { leer(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } }
+    leer(buf.trim());
+  } else (await r.text()).split('\n').forEach((l) => leer(l.trim()));
+  const vistas = new Set(); fuentes = fuentes.filter((f) => !vistas.has(f.title) && vistas.add(f.title)).slice(0, 3);
+  return { texto, fuentes };
+}
+
+async function preguntar(texto) {
+  texto = (texto || '').trim(); if ((!texto && !foto) || busy) return;
+  if (!texto) texto = '¿Qué ves en esta imagen? ¿Qué me conviene hacer?';
+  busy = true; pararOido(); callar(); q.value = ''; ajustar(); $('#send').disabled = true; $('#src').hidden = true;
+  you.hidden = false; you.textContent = (foto ? '📷 ' : '') + texto; reply.textContent = '…'; setState('pensando');
+  const partes = [{ text: texto }]; if (foto) partes.unshift({ inline_data: { mime_type: foto.mime, data: foto.data } });
+  const contents = [...historial, { role: 'user', parts: partes }];
+  quitarFoto();
+  let res = null, ultimoError = null;
+  try {
+    if (!modelos) await buscarModelos();
+    const lista = [...modelos.chat];
+    const pintar = (t) => { const v = sinMemoria(t); if (v) { reply.innerHTML = formato(v); reply.scrollTop = reply.scrollHeight; if (state !== 'escribiendo') setState('escribiendo'); } };
+    fuera: for (const m of lista) {
+      for (const busqueda of [true, false]) {
+        try { res = await llamar(m, contents, busqueda, pintar); if (res.texto.trim()) { if (modelos.chat[0] !== m) { modelos.chat = [m, ...modelos.chat.filter((x) => x !== m)]; store.set('modelos', JSON.stringify(modelos)); } break fuera; } }
+        catch (e) { ultimoError = e; if (e.status === 400 && /api.?key/i.test(e.message)) break fuera; if (e.status === 403 && !busqueda) break fuera; if (e.status && e.status >= 500 && busqueda) continue; }
+      }
+    }
+    if (!res || !res.texto.trim()) throw ultimoError || new Error('Sin respuesta');
+    guardarRecuerdos(res.texto);
+    const limpioTxt = sinMemoria(res.texto);
+    reply.innerHTML = formato(limpioTxt);
+    if (res.fuentes.length) { const s = $('#src'); s.hidden = false; s.innerHTML = 'Fuentes: ' + res.fuentes.map((f) => `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(f.title)}</a>`).join(' · '); }
+    historial = [...historial, { role: 'user', parts: [{ text: (partes.length > 1 ? '[Le mandé una foto] ' : '') + texto }] }, { role: 'model', parts: [{ text: limpioTxt }] }].slice(-MAX_HIST);
+    store.set('historial', JSON.stringify(historial));
+    setState('terminado');
+    if (NAT) try { NAT.ultima(limpioTxt); } catch {}
+    busy = false; $('#send').disabled = false;
+    await hablar(limpioTxt);
+  } catch (e) {
+    reply.textContent = e.amable || (navigator.onLine === false ? 'Estoy sin internet, jefe. Revisa el wifi o los datos.' : 'No pude responder: ' + e.message);
+    setState('error');
+  } finally { busy = false; $('#send').disabled = false; setTimeout(() => { if (!busy && state !== 'hablando' && state !== 'escuchando') { reposo(); iniciarOido(); } }, 1800); }
+}
+
+// ---------- Voz ----------
+let ctx = null, fuenteAudio = null, hablaId = 0, esVoice = null;
+function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || []; const es = vs.filter((v) => /^es/i.test(v.lang));
+  esVoice = es.find((v) => /es-(CL|419|US|MX)/i.test(v.lang) && /female|mujer|paulina|m[oó]nica|camila|google/i.test(v.name)) || es.find((v) => /female|mujer|helena|laura|paulina|m[oó]nica/i.test(v.name)) || es[0] || null; }
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch {}
+function limpio(t) { return t.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'el enlace').replace(/\p{Extended_Pictographic}/gu, '').slice(0, 900); }
+function callar() { hablaId++; if (NAT) try { NAT.callar(); } catch {} try { speechSynthesis.cancel(); } catch {} try { if (fuenteAudio) fuenteAudio.stop(); } catch {} fuenteAudio = null; }
+function frases(t) { const out = []; let resto = t; while (resto.length > 220) { const m = resto.slice(0, 220).match(/^[\s\S]*[.!?…](\s|$)/); const corte = m ? m[0].length : 220; out.push(resto.slice(0, corte).trim()); resto = resto.slice(corte); } if (resto.trim()) out.push(resto.trim()); return out; }
+
+async function vozNatural(t, id) {
+  if (!modelos || !modelos.tts || !modelos.tts.length) return false;
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') await ctx.resume();
+  const pedir = async (txt) => {
+    for (const m of modelos.tts) {
+      try {
+        const r = await fetch(`${API}/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Lee con voz de mujer joven, cálida, alegre y cercana, con acento chileno suave, a ritmo natural: ' + txt }] }],
+            generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } } } } }) });
+        if (!r.ok) continue;
+        const d = await r.json(); const p = d.candidates && d.candidates[0].content.parts.find((x) => x.inlineData);
+        if (!p) continue;
+        const rate = +((p.inlineData.mimeType || '').match(/rate=(\d+)/) || [0, 24000])[1];
+        const bin = atob(p.inlineData.data), n = bin.length >> 1, buf = ctx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+        return buf;
+      } catch {}
+    }
+    return null;
+  };
+  const trozos = frases(t), pedidos = trozos.map((x, i) => i === 0 ? pedir(x) : null);
+  for (let i = 0; i < trozos.length; i++) {
+    if (i + 1 < trozos.length) pedidos[i + 1] = pedir(trozos[i + 1]);   // el siguiente se prepara mientras habla
+    const b = await pedidos[i]; if (id !== hablaId) return true;
+    if (!b) return i > 0;
+    await new Promise((fin) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.onended = fin; fuenteAudio = s; setState('hablando'); s.start(); });
+    if (id !== hablaId) return true;
+  }
+  return true;
+}
+function vozTelefono(t, id) {
+  if (NAT) return new Promise((fin) => { const hid = 'h' + (++natHablaN); natHablando[hid] = fin; setTimeout(() => window.__chabeHablo(hid), 90000);
+    if (id === hablaId) setState('hablando'); NAT.hablar(t, hid); });
+  return new Promise((fin) => {
+    if (!('speechSynthesis' in window)) return fin();
+    try { pickVoice(); const u = new SpeechSynthesisUtterance(t); u.lang = esVoice ? esVoice.lang : 'es-CL'; if (esVoice) u.voice = esVoice; u.pitch = 1.1; u.rate = 1.05;
+      u.onstart = () => { if (id === hablaId) setState('hablando'); }; u.onend = fin; u.onerror = fin; speechSynthesis.speak(u); } catch { fin(); }
+  });
+}
+async function hablar(t) {
+  if (modoVoz === 'silencio' || !t) return; callar(); const id = hablaId; const txt = limpio(t);
+  let ok = false;
+  if (modoVoz === 'natural') { try { ok = await vozNatural(txt, id); } catch { ok = false; } }
+  if (!ok && id === hablaId) await vozTelefono(txt, id);
+  if (id === hablaId && state === 'hablando') setState('terminado');
+}
+
+// ---------- Texto ----------
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function formato(t) { return esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); }
+function saludar() { const h = +new Date().toLocaleString('en-US', { timeZone: 'America/Punta_Arenas', hour: 'numeric', hour12: false });
+  reply.textContent = (h < 12 && h >= 5 ? '¡Buenos días, jefe!' : h >= 12 && h < 20 ? '¡Buenas tardes, jefe!' : '¡Buenas noches, jefe!') + ' Aquí estoy, ¿qué necesitas?'; }
+function ajustar() { q.style.height = '46px'; q.style.height = Math.min(q.scrollHeight, 120) + 'px'; }
+q.addEventListener('input', ajustar);
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); preguntar(q.value); } });
+$('#send').onclick = () => preguntar(q.value);
+
+// ---------- Foto / captura ----------
+$('#btnFoto').onclick = () => $('#archivo').click();
+$('#archivo').onchange = async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  const img = await createImageBitmap(f).catch(() => null); if (!img) return;
+  const esc2 = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * esc2); c.height = Math.round(img.height * esc2); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.85); foto = { mime: 'image/jpeg', data: url.split(',')[1], url };
+  $('#fotoImg').src = url; $('#foto').hidden = false; q.focus();
+};
+function quitarFoto() { foto = null; $('#foto').hidden = true; $('#fotoImg').removeAttribute('src'); }
+$('#fotoQuitar').onclick = quitarFoto;
+
+// ---------- Micrófono y "Oye Chabelita" ----------
+const SR = NAT ? NativeSR : (window.SpeechRecognition || window.webkitSpeechRecognition);
+window.__chabeEscuchar = () => { if (!$('#main').hidden && !busy) { if (rec) return; escucharPregunta(); } };
+const DESPIERTA = /(^|\s)(oye|hey|ey|oie|hoy)?[\s,]*(ch|sh|s|ts|y)?[aei][bv]e?l+[iy]t+a\b|chabe|chave/i;
+let rec = null, oido = null, oidoVivo = false;
+if (!SR) { $('#mic').hidden = true; $('#btnOye').hidden = true; }
+
+function escucharPregunta() {
+  if (busy || !SR) return;
+  if (rec) { rec.stop(); return; }
+  pararOido(); callar();
+  rec = new SR(); rec.lang = 'es-CL'; rec.interimResults = true; rec.continuous = false;
+  let final = '';
+  rec.onstart = () => { $('#mic').classList.add('live'); setState('escuchando'); };
+  rec.onresult = (e) => { let t = ''; for (const r of e.results) { t += r[0].transcript; if (r.isFinal) final = t; } q.value = t; ajustar(); };
+  rec.onerror = (e) => { if (e.error === 'not-allowed') reply.textContent = 'Necesito permiso para usar el micrófono, jefe.'; };
+  rec.onend = () => { $('#mic').classList.remove('live'); rec = null; const t = (final || q.value).trim();
+    if (t) preguntar(t); else { if (state === 'escuchando') reposo(); iniciarOido(); } };
+  try { rec.start(); } catch { rec = null; }
+}
+$('#mic').onclick = escucharPregunta;
+$('#pet').onclick = () => { if (ctx && ctx.state === 'suspended') ctx.resume(); if (state === 'hablando') { callar(); reposo(); return; } escucharPregunta(); };
+$('#pet').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pet').click(); } });
+
+let pausada = false;
+window.__chabePausa = (p) => { pausada = !!p; if (p) { pararOido(); callar(); } else iniciarOido(); };
+function iniciarOido() {
+  if (!oyeActivo || !SR || busy || rec || oidoVivo || pausada || document.hidden || $('#main').hidden) return;
+  oido = new SR(); oido.lang = 'es-CL'; oido.interimResults = true; oido.continuous = true; oidoVivo = true;
+  let disparado = false;
+  oido.onresult = (e) => {
+    if (disparado) return;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript, m = t.match(DESPIERTA);
+      if (m) { disparado = true; const resto = t.slice(m.index + m[0].length).replace(/^[\s,.]+/, '');
+        const final = e.results[i].isFinal;
+        pararOido();
+        if (final && resto.split(/\s+/).length >= 2) preguntar(resto);
+        else { setTimeout(() => { hablarCorto('¿Sí, jefe?'); escucharPregunta(); }, 250); }
+        return; }
+    }
+  };
+  oido.onerror = (e) => { if (e.error === 'not-allowed') { oyeActivo = false; store.set('oye', '0'); pintarOye(); } };
+  oido.onend = () => { oidoVivo = false; oido = null; if (!disparado) setTimeout(iniciarOido, 400); };
+  try { oido.start(); if (state === 'espera') setState('atenta'); } catch { oidoVivo = false; }
+}
+function pararOido() { if (oido) { const o = oido; oido = null; o.onend = () => { oidoVivo = false; }; try { o.abort(); } catch {} } oidoVivo = false; }
+function hablarCorto(t) { if (modoVoz === 'silencio') return; if (NAT) { try { NAT.hablar(t, 'corto'); } catch {} return; } if (!('speechSynthesis' in window)) return; try { pickVoice(); const u = new SpeechSynthesisUtterance(t); u.lang = esVoice ? esVoice.lang : 'es-CL'; if (esVoice) u.voice = esVoice; u.pitch = 1.1; speechSynthesis.speak(u); } catch {} }
+function pintarOye() { $('#btnOye').classList.toggle('on', oyeActivo); $('#btnOye').setAttribute('aria-pressed', oyeActivo); }
+$('#btnOye').onclick = () => { oyeActivo = !oyeActivo; store.set('oye', oyeActivo ? '1' : '0'); pintarOye();
+  if (oyeActivo) { iniciarOido(); reply.textContent = 'Listo, jefe. Mientras la app esté abierta, dime "Oye Chabelita".'; } else { pararOido(); reposo(); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pararOido(); } else iniciarOido(); });
+
+// ---------- Ajustes ----------
+function abrirAjustes() { $('#optVoz').value = modoVoz; $('#optOye').checked = oyeActivo; $('#optNotas').value = notas; $('#optLlave').value = llave;
+  $('#optModelo').textContent = modelos ? 'Cerebro: ' + modelos.chat[0] + (modelos.tts.length ? ' · Voz natural disponible' : ' · Voz natural no disponible con esta llave') : '';
+  pararOido(); $('#main').hidden = true; $('#ajustes').hidden = false; }
+$('#btnAjustes').onclick = abrirAjustes;
+$('#cerrarAjustes').onclick = async () => {
+  modoVoz = $('#optVoz').value; store.set('voz', modoVoz);
+  oyeActivo = $('#optOye').checked; store.set('oye', oyeActivo ? '1' : '0'); pintarOye();
+  notas = $('#optNotas').value.trim(); store.set('notas', notas);
+  const nueva = $('#optLlave').value.trim(); if (nueva && nueva !== llave) { llave = nueva; store.set('llave', llave); modelos = null; store.set('modelos', 'null'); }
+  $('#ajustes').hidden = true; $('#main').hidden = false; reposo(); iniciarOido();
+};
+$('#borrarTodo').onclick = () => { historial = []; store.set('historial', '[]'); $('#ajustes').hidden = true; $('#main').hidden = false; you.hidden = true; reply.textContent = 'Listo, jefe. Empezamos de cero.'; reposo(); };
+$('#btnNueva').onclick = () => { historial = []; store.set('historial', '[]'); callar(); you.hidden = true; $('#src').hidden = true; reply.textContent = 'Listo, jefe. Empezamos de cero, ¿qué necesitas?'; };
+
+// ---------- Inicio ----------
+$('#guardarLlave').onclick = async () => {
+  const v = $('#llave').value.trim().replace(/\s+/g, ''); if (!v) return;
+  $('#guardarLlave').disabled = true; $('#setupErr').textContent = 'Probando la llave…';
+  llave = v;
+  try { await buscarModelos(); store.set('llave', llave); $('#setupErr').textContent = ''; mostrarPrincipal(); hablar('Hola, jefe. Ya estoy conectada. ¿En qué te ayudo?'); }
+  catch (e) { llave = ''; $('#setupErr').textContent = e.amable || (navigator.onLine === false ? 'No hay internet.' : 'No pude conectar: ' + e.message); }
+  finally { $('#guardarLlave').disabled = false; }
+};
+$('#llave').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#guardarLlave').click(); });
+function mostrarPrincipal() { $('#setup').hidden = true; $('#main').hidden = false; saludar(); pintarOye(); reposo(); iniciarOido();
+  if (!modelos || Date.now() - (modelos.cuando || 0) > 7 * 864e5) buscarModelos().catch(() => {}); }
+if (llave) mostrarPrincipal(); else { $('#setup').hidden = false; setState('espera'); }
+
+if (!NAT && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
