@@ -102,8 +102,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
     <b>Ajustes</b>
     <label>Voz
       <select id="optVoz">
-        <option value="natural">Natural (Gemini)</option>
-        <option value="telefono">Voz del teléfono (más rápida)</option>
+        <option value="telefono">Rápida (voz del teléfono)</option>
+        <option value="natural">Natural de Gemini (más lenta)</option>
         <option value="silencio">Sin voz</option>
       </select>
     </label>
@@ -171,7 +171,7 @@ const store = {
   json(k, d) { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } },
 };
 let llave = store.get('llave', '');
-let modoVoz = store.get('voz', 'natural');
+let modoVoz = store.get('voz2', 'telefono');
 let oyeActivo = store.get('oye', '0') === '1';
 let notas = store.get('notas', '');
 let historial = store.json('historial', []);
@@ -288,8 +288,12 @@ function guardarRecuerdos(t) {
   notas = lineas.slice(-60).join('\n'); store.set('notas', notas);
 }
 
-async function llamar(modelo, contents, conBusqueda, alTexto) {
-  const body = { systemInstruction: { parts: [{ text: personalidad() }] }, contents, generationConfig: { temperature: 0.8, maxOutputTokens: 1024 } };
+// Pensar poco = responder rápido. Cada modelo usa su propia forma; si no la acepta, se pide sin ella.
+const sinPensarConf = (m) => /gemini-2\./.test(m) ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
+let noPiensa = store.json('nopiensa', {});
+async function llamar(modelo, contents, conBusqueda, alTexto, rapido) {
+  const body = { systemInstruction: { parts: [{ text: personalidad() }] }, contents, generationConfig: { temperature: 0.8, maxOutputTokens: 800 } };
+  if (rapido) body.generationConfig.thinkingConfig = sinPensarConf(modelo);
   if (conBusqueda) body.tools = [{ google_search: {} }];
   const r = await fetch(`${API}/models/${modelo}:streamGenerateContent?alt=sse`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': llave }, body: JSON.stringify(body) });
@@ -324,11 +328,28 @@ async function preguntar(texto) {
   try {
     if (!modelos) await buscarModelos();
     const lista = [...modelos.chat];
-    const pintar = (t) => { const v = sinMemoria(t); if (v) { reply.innerHTML = formato(v); reply.scrollTop = reply.scrollHeight; if (state !== 'escribiendo') setState('escribiendo'); } };
+    const enVivo = modoVoz === 'telefono';   // la voz del teléfono empieza a hablar apenas hay una frase lista
+    let dicho = 0;
+    const decirListo = (v, fin) => {
+      if (!enVivo) return;
+      for (;;) {
+        const resto = v.slice(dicho); if (!resto.trim()) return;
+        const m = resto.match(/^[\s\S]{12,}?[.!?…:;\n](?=\s|$)/);
+        if (!m) { if (fin) { decir(resto); dicho = v.length; } return; }
+        decir(m[0]); dicho += m[0].length;
+      }
+    };
+    const pintar = (t) => { const v = sinMemoria(t); if (v) { reply.innerHTML = formato(v); reply.scrollTop = reply.scrollHeight; if (state !== 'escribiendo' && state !== 'hablando') setState('escribiendo'); decirListo(v, false); } };
+    const busca = partes.length === 1 && NECESITA_GOOGLE.test(texto);
+    const intentos = [...new Map([[busca, true], [busca, false], [false, false]].map((x) => [x.join(), x])).values()];
     fuera: for (const m of lista) {
-      for (const busqueda of [true, false]) {
-        try { res = await llamar(m, contents, busqueda, pintar); if (res.texto.trim()) { if (modelos.chat[0] !== m) { modelos.chat = [m, ...modelos.chat.filter((x) => x !== m)]; store.set('modelos', JSON.stringify(modelos)); } break fuera; } }
-        catch (e) { ultimoError = e; if (e.status === 400 && /api.?key/i.test(e.message)) break fuera; if (e.status === 403 && !busqueda) break fuera; if (e.status && e.status >= 500 && busqueda) continue; }
+      for (const [busqueda, rapido] of intentos) {
+        if (rapido && noPiensa[m]) continue;
+        try { dicho = 0; res = await llamar(m, contents, busqueda, pintar, rapido); if (res.texto.trim()) { if (modelos.chat[0] !== m) { modelos.chat = [m, ...modelos.chat.filter((x) => x !== m)]; store.set('modelos', JSON.stringify(modelos)); } break fuera; } }
+        catch (e) { ultimoError = e;
+          if (e.status === 400 && /api.?key/i.test(e.message)) break fuera;
+          if (rapido && e.status === 400) { noPiensa[m] = 1; store.set('nopiensa', JSON.stringify(noPiensa)); continue; }
+          if (e.status === 403 && !busqueda) break fuera; }
       }
     }
     if (!res || !res.texto.trim()) throw ultimoError || new Error('Sin respuesta');
@@ -341,7 +362,7 @@ async function preguntar(texto) {
     setState('terminado');
     if (NAT) try { NAT.ultima(limpioTxt); } catch {}
     busy = false; $('#send').disabled = false;
-    await hablar(limpioTxt);
+    if (enVivo) { decirListo(limpioTxt, true); await colaTermina(); } else await hablar(limpioTxt);
   } catch (e) {
     reply.textContent = e.amable || (navigator.onLine === false ? 'Estoy sin internet, jefe. Revisa el wifi o los datos.' : 'No pude responder: ' + e.message);
     setState('error');
@@ -354,8 +375,20 @@ function pickVoice() { const vs = (window.speechSynthesis && speechSynthesis.get
   esVoice = es.find((v) => /es-(CL|419|US|MX)/i.test(v.lang) && /female|mujer|paulina|m[oó]nica|camila|google/i.test(v.name)) || es.find((v) => /female|mujer|helena|laura|paulina|m[oó]nica/i.test(v.name)) || es[0] || null; }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch {}
 function limpio(t) { return t.replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'el enlace').replace(/\p{Extended_Pictographic}/gu, '').slice(0, 900); }
-function callar() { hablaId++; if (NAT) try { NAT.callar(); } catch {} try { speechSynthesis.cancel(); } catch {} try { if (fuenteAudio) fuenteAudio.stop(); } catch {} fuenteAudio = null; }
+function callar() { hablaId++; cola = []; if (NAT) try { NAT.callar(); } catch {} try { speechSynthesis.cancel(); } catch {} try { if (fuenteAudio) fuenteAudio.stop(); } catch {} fuenteAudio = null; }
 function frases(t) { const out = []; let resto = t; while (resto.length > 220) { const m = resto.slice(0, 220).match(/^[\s\S]*[.!?…](\s|$)/); const corte = m ? m[0].length : 220; out.push(resto.slice(0, corte).trim()); resto = resto.slice(corte); } if (resto.trim()) out.push(resto.trim()); return out; }
+
+// Cola de frases: la voz del teléfono va diciendo cada frase apenas llega
+const NECESITA_GOOGLE = /(hoy|ahora|actual|[uú]ltim|reciente|noticia|precio|cu[aá]nto (cuesta|vale|sale|est[aá])|valor|d[oó]lar|\buf\b|clima|temperatura|llov|pron[oó]stico|horario|abiert|direcci[oó]n|d[oó]nde (queda|est[aá]|hay|comprar)|busca|googl|investiga|qui[eé]n (es|gan[oó]|fue)|resultado|partido|202\d|competencia|oferta|promo|entel|movistar|\bwom\b|mundial|elecci|ley\b|tr[aá]mite|feriado)/i;
+let cola = [], colaActiva = false, colaEspera = [];
+function decir(t) { t = limpio(t).trim(); if (!t || modoVoz === 'silencio') return; cola.push(t); if (!colaActiva) siguienteFrase(); }
+function siguienteFrase() {
+  const t = cola.shift();
+  if (!t) { colaActiva = false; if (state === 'hablando') setState('terminado'); colaEspera.splice(0).forEach((f) => f()); return; }
+  colaActiva = true; const id = hablaId;
+  vozTelefono(t, id).then(() => { if (id !== hablaId) { cola = []; } siguienteFrase(); });
+}
+function colaTermina() { return colaActiva || cola.length ? new Promise((f) => colaEspera.push(f)) : Promise.resolve(); }
 
 async function vozNatural(t, id) {
   if (!modelos || !modelos.tts || !modelos.tts.length) return false;
@@ -487,7 +520,7 @@ function abrirAjustes() { $('#optVoz').value = modoVoz; $('#optOye').checked = o
   pararOido(); $('#main').hidden = true; $('#ajustes').hidden = false; }
 $('#btnAjustes').onclick = abrirAjustes;
 $('#cerrarAjustes').onclick = async () => {
-  modoVoz = $('#optVoz').value; store.set('voz', modoVoz);
+  modoVoz = $('#optVoz').value; store.set('voz2', modoVoz);
   oyeActivo = $('#optOye').checked; store.set('oye', oyeActivo ? '1' : '0'); pintarOye();
   notas = $('#optNotas').value.trim(); store.set('notas', notas);
   const nueva = $('#optLlave').value.trim(); if (nueva && nueva !== llave) { llave = nueva; store.set('llave', llave); modelos = null; store.set('modelos', 'null'); }
