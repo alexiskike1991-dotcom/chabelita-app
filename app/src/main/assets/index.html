@@ -60,6 +60,13 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .small{font-size:12px;color:var(--muted);line-height:1.45}
 .err{color:var(--bad)}
 .scroll{max-height:70vh;overflow-y:auto}
+.hist{display:flex;flex-direction:column;gap:8px;max-height:58vh;overflow-y:auto;padding-right:2px}
+.msg{max-width:88%;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
+.msg.yo{align-self:flex-end;background:rgba(47,123,255,.28);border:1px solid rgba(47,123,255,.45)}
+.msg.ella{align-self:flex-start;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.msg time{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+.dia{align-self:center;font-size:11px;color:var(--muted);margin:6px 0 2px}
+.fila{display:flex;gap:8px}.fila .btn{flex:1}
 </style>
 </head>
 <body>
@@ -120,10 +127,18 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
   </div>
 </div>
 
+<!-- Historial -->
+<div class="box" id="historialBox" hidden>
+  <div class="status"><b>Historial</b><span class="sp"></span><span class="small" id="histCuenta"></span></div>
+  <div class="hist" id="hist" aria-live="off"></div>
+  <div class="fila"><button class="btn" id="histCerrar">Volver</button><button class="btn sec" id="histBorrar">Borrar historial</button></div>
+</div>
+
 <!-- Principal -->
 <div class="box" id="main" hidden>
   <div class="status"><span class="dot"></span><b id="stname">En espera</b><span class="sp"></span>
     <button class="chip" id="btnOye" title="Escuchar Oye Chabelita">👂</button>
+    <button class="chip" id="btnHist" aria-label="Historial">🕘</button>
     <button class="chip" id="btnNueva">Nueva</button>
     <button class="chip" id="btnAjustes" aria-label="Ajustes">⚙</button></div>
   <div class="you" id="you" hidden></div>
@@ -174,7 +189,10 @@ let llave = store.get('llave', '');
 let modoVoz = store.get('voz2', 'telefono');
 let oyeActivo = store.get('oye', '0') === '1';
 let notas = store.get('notas', '');
-let historial = store.json('historial', []);
+let historial = store.json('historial', []);   // lo que Gemini recuerda de la conversación (últimos mensajes)
+let chat = store.json('chat', []);             // todo lo que hablaron, para verlo en el historial
+if (!chat.length && historial.length) { const h0 = Date.now() - historial.length * 1000; chat = historial.map((m, i) => ({ q: m.role === 'user' ? 'yo' : 'ella', t: (m.parts[0].text || '').replace(/^\[Le mandé una foto\] /, '📷 '), h: h0 + i * 1000 })); }
+function anotar(quien, t) { chat.push({ q: quien, t, h: Date.now() }); if (chat.length > 400) chat = chat.slice(-400); store.set('chat', JSON.stringify(chat)); }
 let modelos = store.json('modelos', null);   // { chat:[...], tts:[...] }
 
 // ---------- Cuerpo de Chabelita ----------
@@ -359,6 +377,7 @@ async function preguntar(texto) {
     if (res.fuentes.length) { const s = $('#src'); s.hidden = false; s.innerHTML = 'Fuentes: ' + res.fuentes.map((f) => `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(f.title)}</a>`).join(' · '); }
     historial = [...historial, { role: 'user', parts: [{ text: (partes.length > 1 ? '[Le mandé una foto] ' : '') + texto }] }, { role: 'model', parts: [{ text: limpioTxt }] }].slice(-MAX_HIST);
     store.set('historial', JSON.stringify(historial));
+    anotar('yo', (partes.length > 1 ? '📷 ' : '') + texto); anotar('ella', limpioTxt);
     setState('terminado');
     if (NAT) try { NAT.ultima(limpioTxt); } catch {}
     busy = false; $('#send').disabled = false;
@@ -514,6 +533,28 @@ $('#btnOye').onclick = () => { oyeActivo = !oyeActivo; store.set('oye', oyeActiv
   if (oyeActivo) { iniciarOido(); reply.textContent = 'Listo, jefe. Mientras la app esté abierta, dime "Oye Chabelita".'; } else { pararOido(); reposo(); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pararOido(); } else iniciarOido(); });
 
+// ---------- Historial ----------
+function abrirHistorial() {
+  pararOido(); const h = $('#hist'); h.innerHTML = '';
+  if (!chat.length) h.innerHTML = '<span class="small">Todavía no hemos conversado, jefe.</span>';
+  let diaAnt = '';
+  for (const m of chat) {
+    const f = new Date(m.h), dia = f.toLocaleDateString('es-CL', { timeZone: 'America/Punta_Arenas', weekday: 'long', day: 'numeric', month: 'long' });
+    if (dia !== diaAnt) { const d = document.createElement('div'); d.className = 'dia'; d.textContent = dia; h.appendChild(d); diaAnt = dia; }
+    const el = document.createElement('div'); el.className = 'msg ' + (m.q === 'yo' ? 'yo' : 'ella');
+    el.innerHTML = formato(m.t) + '<time>' + f.toLocaleTimeString('es-CL', { timeZone: 'America/Punta_Arenas', hour: '2-digit', minute: '2-digit' }) + '</time>';
+    h.appendChild(el);
+  }
+  $('#histCuenta').textContent = chat.length ? Math.ceil(chat.length / 2) + ' conversaciones' : '';
+  $('#main').hidden = true; $('#historialBox').hidden = false; h.scrollTop = h.scrollHeight;
+}
+$('#btnHist').onclick = abrirHistorial;
+$('#histCerrar').onclick = () => { $('#historialBox').hidden = true; $('#main').hidden = false; reposo(); iniciarOido(); };
+let borrarArmado = 0;
+$('#histBorrar').onclick = () => { const bt = $('#histBorrar');
+  if (Date.now() - borrarArmado > 4000) { borrarArmado = Date.now(); bt.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { bt.textContent = 'Borrar historial'; }, 4000); return; }
+  borrarArmado = 0; bt.textContent = 'Borrar historial'; chat = []; store.set('chat', '[]'); abrirHistorial(); };
+
 // ---------- Ajustes ----------
 function abrirAjustes() { $('#optVoz').value = modoVoz; $('#optOye').checked = oyeActivo; $('#optNotas').value = notas; $('#optLlave').value = llave;
   $('#optModelo').textContent = modelos ? 'Cerebro: ' + modelos.chat[0] + (modelos.tts.length ? ' · Voz natural disponible' : ' · Voz natural no disponible con esta llave') : '';
@@ -527,7 +568,7 @@ $('#cerrarAjustes').onclick = async () => {
   $('#ajustes').hidden = true; $('#main').hidden = false; reposo(); iniciarOido();
 };
 $('#borrarTodo').onclick = () => { historial = []; store.set('historial', '[]'); $('#ajustes').hidden = true; $('#main').hidden = false; you.hidden = true; reply.textContent = 'Listo, jefe. Empezamos de cero.'; reposo(); };
-$('#btnNueva').onclick = () => { historial = []; store.set('historial', '[]'); callar(); you.hidden = true; $('#src').hidden = true; reply.textContent = 'Listo, jefe. Empezamos de cero, ¿qué necesitas?'; };
+$('#btnNueva').onclick = () => { historial = []; store.set('historial', '[]'); callar(); you.hidden = true; $('#src').hidden = true; reply.textContent = 'Listo, jefe. Tema nuevo. Lo anterior queda en el historial 🕘.'; };
 
 // ---------- Inicio ----------
 $('#guardarLlave').onclick = async () => {
